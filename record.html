@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nahrávání gest · Signály ve skupině</title>
+  <link rel="stylesheet" href="src/ui/base.css">
+  <link rel="stylesheet" href="src/ui/record.css">
+</head>
+<body>
+  <main class="layout">
+    <section class="stage" aria-label="Náhled kamery">
+      <video id="video" class="cam-video mirror" autoplay muted playsinline></video>
+      <canvas id="overlay" class="mirror" aria-hidden="true"></canvas>
+
+      <div class="hud">
+        <h1>Nahrávání gest</h1>
+        <p class="label">Signály ve skupině · fáze 1</p>
+        <p class="label">Gesto <b id="hud-gesture">–</b></p>
+        <p class="label">Ruka <b id="hud-hand">–</b></p>
+        <p class="label">Nahrávky <b id="hud-count">0 / 8</b></p>
+        <p class="label">Snímky <b id="hud-fps">– FPS</b> · <b id="hud-delegate">–</b></p>
+      </div>
+
+      <div id="countdown" class="countdown" aria-hidden="true"></div>
+      <div id="rec-indicator" class="rec-indicator" hidden>● REC</div>
+      <p id="status" class="status label" role="status" aria-live="polite">Spouštím kameru…</p>
+    </section>
+
+    <aside class="panel">
+      <p class="privacy label">
+        <b>Vše běží lokálně.</b> Video ani nahrávky se nikam neposílají.
+        Z internetu se stahuje jen knihovna MediaPipe a model. Nahrávky zůstávají v tomto prohlížeči, dokud je neexportuješ.
+      </p>
+
+      <h2 id="gestures-h">1. Vyber gesto</h2>
+      <div class="gestures" role="radiogroup" aria-labelledby="gestures-h" id="gestures"></div>
+
+      <div class="detail" id="detail">
+        <img id="detail-img" alt="" hidden>
+        <div>
+          <h3 id="detail-name"></h3>
+          <p id="detail-move"></p>
+        </div>
+      </div>
+
+      <h2 id="hand-h">2. Ruka</h2>
+      <div class="hands" role="radiogroup" aria-labelledby="hand-h" id="hands">
+        <button type="button" data-hand="left">Levá <kbd>L</kbd></button>
+        <button type="button" data-hand="right">Pravá <kbd>P</kbd></button>
+        <button type="button" data-hand="both">Obě / žádná <kbd>O</kbd></button>
+      </div>
+      <p class="hint label">Střídej levou a pravou ruku a měň rychlost.</p>
+
+      <h2>3. Nahraj</h2>
+      <button type="button" id="record-btn" class="primary big">Nahrát (mezerník)</button>
+      <p class="hint label">Odpočet 3-2-1, pak se nahrávají 3 s. Začni v klidové poloze, předveď gesto, vrať se do klidu.</p>
+
+      <h2>Nahrávky</h2>
+      <ol id="rec-list" class="rec-list" aria-live="polite"></ol>
+      <div class="row">
+        <button type="button" id="undo-btn">Smazat poslední <kbd>Backspace</kbd></button>
+        <button type="button" id="clear-gesture-btn">Smazat toto gesto</button>
+      </div>
+
+      <h2>Export</h2>
+      <div class="row">
+        <button type="button" id="export-btn" class="primary">Export recordings.json <kbd>E</kbd></button>
+        <button type="button" id="clear-btn">Smazat vše</button>
+      </div>
+      <p class="hint label">Soubor ulož do složky <b>data/</b> v projektu.</p>
+      <div class="row">
+        <label class="btn" for="import-input" tabindex="0" role="button" id="import-label">Načíst recordings.json <kbd>I</kbd></label>
+        <input type="file" id="import-input" accept=".json,application/json" class="sr-only">
+      </div>
+      <p class="hint label">Načtení přidá nahrávky ze souboru k těm v prohlížeči (stejné se nezdvojí).</p>
+
+      <details class="keys">
+        <summary class="label">Klávesy</summary>
+        <ul>
+          <li><kbd>1</kbd>–<kbd>8</kbd> výběr gesta</li>
+          <li><kbd>L</kbd> / <kbd>P</kbd> / <kbd>O</kbd> ruka</li>
+          <li><kbd>Mezerník</kbd> nahrát</li>
+          <li><kbd>Backspace</kbd> smazat poslední nahrávku</li>
+          <li><kbd>E</kbd> export · <kbd>I</kbd> načíst soubor</li>
+        </ul>
+      </details>
+    </aside>
+  </main>
+
+  <script type="module" src="src/record.js"></script>
+</body>
+</html>

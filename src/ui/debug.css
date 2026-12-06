@@ -1,0 +1,18 @@
+.feat { width: 100%; border-collapse: collapse; font-size: 1.05rem; letter-spacing: .04em; }
+.feat td { padding: .12em .3em; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+.feat td:nth-child(2) { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.feat td:nth-child(3) { color: var(--text-dim); font-size: .9em; }
+.feat td:last-child { width: 2.2em; text-align: center; font-weight: 700; }
+.feat .pass td:last-child { color: var(--accent); }
+.feat .fail td:last-child { color: var(--text-dim); }
+
+.result {
+  position: absolute; left: 0; right: 0; top: 38%;
+  text-align: center; pointer-events: none;
+  text-shadow: var(--shadow);
+}
+.result .big { font-size: clamp(3rem, 8vw, 7rem); font-weight: 700; text-transform: uppercase; line-height: 1; }
+.result .small { font-size: clamp(1.2rem, 2vw, 1.8rem); letter-spacing: .08em; text-transform: uppercase; }
+
+.log { max-height: 220px; }
+pre { font-size: .85rem; white-space: pre-wrap; color: var(--text-dim); }

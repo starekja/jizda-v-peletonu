@@ -1,0 +1,78 @@
+
+== 1) Rozložení příznaků po gestech (min..max přes nahrávky; aktivní ruka) ==
+   maxDisp = vzdálenost z klidu, up = nad rameny, out = do strany od ramene, otherOut = druhá ruka do strany,
+   v/hSwing = rozkmit svisle/vodorovně po 1. obratu, back = za tělem, minVis = viditelnost zápěstí, stillSpread = neklid ruky u boku
+gesto            maxDisp        maxUp       maxOut    otherDisp     otherOut       eSwing   bothESwing     bothERev   bothElDisp outWhenUpMin         vRev       vSwing         hRev       hSwing      maxBack       minVis  stillSpread
+stop          2.22..2.93   0.94..1.58   0.72..1.15   0.05..0.20   0.17..0.27   0.00..0.56   0.00..0.00   0.00..0.00   0.01..0.06   0.13..0.77   0.00..3.00   0.00..0.20   1.00..1.00   0.36..0.77 -0.58..-0.23   0.84..0.97   0.00..0.28
+slow          0.84..1.76  -0.64..0.25   1.08..1.37   0.03..0.08   0.08..0.19   0.00..0.28   0.00..0.00   0.00..0.00   0.02..0.04            -   3.00..4.00   0.31..1.17   2.00..3.00   0.23..0.36 -0.22..-0.09   0.89..0.98   0.04..0.10
+hole          0.88..1.17 -0.99..-0.82   1.04..1.23   0.03..0.07   0.09..0.17   0.00..0.00   0.00..0.00   0.00..0.00   0.01..0.04            -   0.00..1.00   0.00..0.16   0.00..1.00   0.00..0.16 -0.22..-0.10   0.94..0.98   0.00..0.01
+rails         1.00..1.20 -0.92..-0.74   1.03..1.24   0.03..0.06   0.09..0.17   0.00..0.22   0.00..0.00   0.00..0.00   0.01..0.03            -   0.00..3.00   0.00..0.36   3.00..3.00   0.43..0.96 -0.28..-0.09   0.87..0.98   0.04..0.07
+standing      0.20..0.32 -1.15..-0.97   0.21..0.32   0.11..0.24   0.19..0.31   0.40..0.48   0.34..0.44   3.00..5.00   0.31..0.40            -   0.00..3.00   0.00..0.21   0.00..3.00   0.00..0.21 -0.28..-0.04   0.73..0.98            -
+obstacle      0.90..1.16 -0.64..-0.43   0.89..1.06   0.21..0.36   0.08..0.24   0.39..0.57   0.00..0.00   0.00..0.00   0.10..0.19            -   0.00..3.00   0.00..0.91   2.00..3.00   0.68..1.01   0.22..0.51   0.15..0.60   0.06..0.10
+rest          0.01..0.07 -1.30..-1.21   0.08..0.25   0.01..0.05   0.13..0.25   0.00..0.00   0.00..0.00   0.00..0.00   0.00..0.06            -   0.00..0.00   0.00..0.00   0.00..0.00   0.00..0.00 -0.51..-0.21   0.96..0.98            -
+distractor    1.48..2.67   0.07..1.43   0.10..0.37   0.06..1.52   0.04..0.26   0.00..0.41   0.00..0.00   0.00..0.00   0.04..0.19 -0.28..-0.28   0.00..4.00   0.00..1.46   0.00..3.00   0.00..0.73  -0.44..0.30   0.63..0.93            -
+
+== 2) Prahy odvozené z dat (neg = nejbližší hodnota skupiny, která NEMÁ projít; poz = která má) ==
+   restRadius  maxDisp      klid max 0.073, gesta min 0.840 → 0.290 (4× klid, max. polovina gest)
+   sideOut     maxOut       neg   0.366  poz   0.890  →   0.628  mezera 0.52
+   elbowRest   maxElDisp    klid max 0.057 → 0.229 (4× klid, min. 0,12)
+   standSwing  bothESwing   neg   0.000  poz   0.335  →   0.134 (40 % mezery)  mezera 0.34
+   standElDisp bothElDisp   neg   0.193  poz   0.310  →   0.252  mezera 0.12
+   stopUp      maxUp        neg   0.247  poz   0.938  →   0.592  mezera 0.69
+   backThr     maxBack      neg  -0.038  poz   0.222  →   0.092  mezera 0.26
+   visThr      minVis       neg   0.733  poz   0.605  →   0.669  mezera 0.13
+   holeSpread  stillSpread  neg   0.036  poz   0.011  →   0.024  mezera 0.03
+   railsSwing  hSwing       neg   0.163  poz   0.434  →   0.271 (40 % mezery)  mezera 0.27
+   slowSwing   vSwing       neg   0.162  poz   0.311  →   0.222 (40 % mezery)  mezera 0.15
+   stopPath    maxOut       neg   0.366  poz   0.724  →   0.545  mezera 0.36
+
+   Prahy z celých dat: {"restRadius":0.29,"sideOut":0.628,"elbowRestRadius":0.229,"standSwing":0.134,"standElDisp":0.252,"stopUp":0.592,"sideMaxUp":0.592,"backThr":0.092,"visThr":0.669,"holeSpread":0.024,"railsSwing":0.271,"slowSwing":0.222,"stopPathOut":0.545}
+   (src/gesture-config.js má jiné hodnoty u: holeSpread; přepiš je přes --write)
+
+== 3) Leave-one-out: prahy se pokaždé odvodí z ostatních 63 nahrávek, testuje se ta vynechaná ==
+   řádky = co jsem předváděl, sloupce = co klasifikátor rozpoznal (první výsledek v nahrávce; — = nic)
+            zastavení zpomalení      díra    koleje  ze sedla  překážka         —   správně
+zastavení           8         .         .         .         .         .         .   8/8
+zpomalení           .         7         .         .         .         .         1   7/8
+díra                .         .         8         .         .         .         .   8/8
+koleje              .         .         .         8         .         .         .   8/8
+ze sedla            .         .         .         .         8         .         .   8/8
+překážka            .         .         .         .         .         8         .   8/8
+klid                .         .         .         .         .         .         8   8/8
+rušivý              .         .         .         .         .         .         8   8/8
+
+   Signály: 47/48 správně (98 %).
+   Díra × koleje: díra→koleje 0/8, koleje→díra 0/8.
+   Falešné poplachy „klid“: 0/8
+   Falešné poplachy „rušivý“: 0/8
+   Doba od začátku gesta do rozpoznání – zastavení  317–501 ms
+   Doba od začátku gesta do rozpoznání – zpomalení  747–851 ms
+   Doba od začátku gesta do rozpoznání – díra       568–851 ms
+   Doba od začátku gesta do rozpoznání – koleje     718–951 ms
+   Doba od začátku gesta do rozpoznání – ze sedla   468–636 ms
+   Doba od začátku gesta do rozpoznání – překážka   266–968 ms
+   Chyby:
+     slow-1796568386402         right  → —          (viděl: paže do strany, v pohybu)
+
+== 4) Prahy ze src/gesture-config.js na všech nahrávkách (kontrola konfigurace) ==
+   řádky = co jsem předváděl, sloupce = co klasifikátor rozpoznal (první výsledek v nahrávce; — = nic)
+            zastavení zpomalení      díra    koleje  ze sedla  překážka         —   správně
+zastavení           8         .         .         .         .         .         .   8/8
+zpomalení           .         8         .         .         .         .         .   8/8
+díra                .         .         8         .         .         .         .   8/8
+koleje              .         .         .         8         .         .         .   8/8
+ze sedla            .         .         .         .         8         .         .   8/8
+překážka            .         .         .         .         .         8         .   8/8
+klid                .         .         .         .         .         .         8   8/8
+rušivý              .         .         .         .         .         .         8   8/8
+
+   Signály: 48/48 správně (100 %).
+   Díra × koleje: díra→koleje 0/8, koleje→díra 0/8.
+   Falešné poplachy „klid“: 0/8
+   Falešné poplachy „rušivý“: 0/8
+   Doba od začátku gesta do rozpoznání – zastavení  317–484 ms
+   Doba od začátku gesta do rozpoznání – zpomalení  747–851 ms
+   Doba od začátku gesta do rozpoznání – díra       568–851 ms
+   Doba od začátku gesta do rozpoznání – koleje     718–951 ms
+   Doba od začátku gesta do rozpoznání – ze sedla   468–636 ms
+   Doba od začátku gesta do rozpoznání – překážka   266–968 ms

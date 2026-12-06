@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ladění gest · Signály ve skupině</title>
+  <link rel="stylesheet" href="src/ui/base.css">
+  <link rel="stylesheet" href="src/ui/record.css">
+  <link rel="stylesheet" href="src/ui/debug.css">
+</head>
+<body>
+  <main class="layout">
+    <section class="stage" aria-label="Náhled kamery">
+      <video id="video" class="cam-video mirror" autoplay muted playsinline></video>
+      <canvas id="overlay" class="mirror" aria-hidden="true"></canvas>
+
+      <div class="hud">
+        <h1>Ladění gest</h1>
+        <p class="label">Fáze <b id="hud-phase">–</b></p>
+        <p class="label">Vidím <b id="hud-desc">–</b></p>
+        <p class="label">Snímky <b id="hud-fps">– FPS</b> · <b id="hud-delegate">–</b></p>
+      </div>
+
+      <div class="result" id="result" aria-live="assertive"></div>
+      <p id="status" class="status label" role="status" aria-live="polite">Spouštím kameru…</p>
+    </section>
+
+    <aside class="panel">
+      <p class="privacy label"><b>Vše běží lokálně.</b> Video se nikam neposílá.</p>
+      <div class="row">
+        <button type="button" id="calib-btn" class="primary">Kalibrovat klid <kbd>C</kbd></button>
+        <button type="button" id="clear-btn">Vymazat log <kbd>X</kbd></button>
+      </div>
+      <p class="hint label">Stiskni C, během odpočtu 3-2-1 dej ruce do klidové polohy (jako na řídítkách). Pak si aplikace polohu zapamatuje.</p>
+
+      <h2>Aktivní ruka <span id="hand" class="value"></span></h2>
+      <table class="feat" id="feat-a"></table>
+
+      <h2>Pravidla</h2>
+      <table class="feat" id="rules"></table>
+
+      <h2>Výsledky</h2>
+      <ol id="log" class="rec-list log" reversed></ol>
+
+      <details class="keys">
+        <summary class="label">Prahy (src/gesture-config.js)</summary>
+        <pre id="cfg"></pre>
+      </details>
+    </aside>
+  </main>
+  <script type="module" src="src/debug.js"></script>
+</body>
+</html>

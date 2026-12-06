@@ -1,0 +1,84 @@
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700&display=swap');
+
+:root {
+  --bg-dark: #1c2430;
+  --bg-mid: #5d6878;
+  --bg-fog: #9aa4b2;
+  --accent: #D9F500;
+  --error: #FF8A3D;
+  --text: #f2f5f8;
+  --text-dim: #c9d1db;
+  --shadow: 0 1px 3px rgba(0, 0, 0, .75), 0 0 14px rgba(0, 0, 0, .45);
+  --font: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  color: var(--text);
+  font-family: var(--font);
+  background: linear-gradient(to top, var(--bg-dark) 0%, var(--bg-mid) 65%, var(--bg-fog) 100%) fixed;
+}
+
+h1, h2, h3 {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .02em;
+  margin: 0;
+  text-shadow: var(--shadow);
+}
+
+.label {
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  font-weight: 500;
+  color: var(--text-dim);
+  text-shadow: var(--shadow);
+}
+.label b, .value { color: var(--text); font-weight: 700; }
+
+/* Kamera: odbarvená a tónovaná do modrošeda. */
+.cam-video {
+  filter: grayscale(1) sepia(.25) hue-rotate(175deg) saturate(1.6) brightness(.85) contrast(1.05);
+}
+.mirror { transform: scaleX(-1); }
+
+button, .btn {
+  font-family: var(--font);
+  font-size: 1.15rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--text);
+  background: rgba(28, 36, 48, .55);
+  border: 1.5px solid var(--text-dim);
+  border-radius: 2px;
+  padding: .5em 1em;
+  cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+button[aria-pressed="true"], button.primary {
+  color: #10140a;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+button:disabled { opacity: .45; cursor: not-allowed; }
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.ok { color: var(--accent); }
+.err { color: var(--error); }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}

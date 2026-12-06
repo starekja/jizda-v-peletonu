@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Signály ve skupině · Bezpečná jízda na silničním kole</title>
+  <meta name="description" content="Trenažér signálů pro jízdu ve skupině na silničním kole. Gesta rozpoznává webkamera, vše běží lokálně v prohlížeči.">
+  <link rel="stylesheet" href="src/ui/base.css">
+  <link rel="stylesheet" href="src/ui/lesson.css">
+</head>
+<body class="no-cam">
+  <video id="video" class="bg-video cam-video mirror" autoplay muted playsinline aria-hidden="true"></video>
+  <canvas id="overlay" class="bg-video mirror" aria-hidden="true"></canvas>
+  <div class="fog" aria-hidden="true"></div>
+
+  <header id="hud" class="hud"></header>
+  <nav id="steps" class="steps" aria-label="Průběh lekce"></nav>
+
+  <main id="screen" class="screen" tabindex="-1"></main>
+
+  <div id="flash" class="flash" role="alert" aria-live="assertive"></div>
+  <p id="status" class="status label" role="status" aria-live="polite"></p>
+
+  <div class="corner">
+    <button type="button" id="voice-btn" aria-pressed="true">Hlas zap. <kbd>H</kbd></button>
+  </div>
+
+  <noscript><p class="screen">Aplikace potřebuje zapnutý JavaScript.</p></noscript>
+  <script type="module" src="src/lesson.js"></script>
+</body>
+</html>

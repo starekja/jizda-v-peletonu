@@ -7,7 +7,7 @@ import { storage } from './storage.js';
 import { figureSVG } from './ui/figure.js';
 import { ICONS } from './ui/icons.js';
 import { routeSVG } from './ui/route.js';
-import { reactionChartSVG } from './ui/chart.js';
+import { reactionChartSVG, progressSVG } from './ui/chart.js';
 
 // ---------- Nastavení ----------
 const params = new URLSearchParams(location.search);
@@ -15,9 +15,12 @@ const CFG = { ...LESSON };
 const REPLAY = params.has('replay'); // test bez kamery: Shift+1–6 přehraje nahrávku gesta
 const SIG = Object.fromEntries(SIGNALS.map((s) => [s.id, s]));
 const KEY2SIG = Object.fromEntries(SIGNALS.map((s) => [s.key, s.id]));
+// Obrazovky měření jistoty nemají vlastní bod na trase, patří ke kroku vedle.
+const NAV_OF = { self1: 'intro', self3: 'summary' };
 const STEPS = [['intro', 'Úvod'], ['calib', 'Kalibrace'], ['library', 'Knihovna'], ['practice', 'Nácvik'], ['ride', 'Jízda'], ['summary', 'Shrnutí']];
-// Délka natažené paže (zápěstí nad ramenem u zastavení) v nahrávkách, v šířkách ramen.
-const REF_ARM_LEN = 1.55;
+// Dosah ruky do strany (zápěstí od ramene, v šířkách ramen) u signálu zpomalení v nahrávkách.
+// Kalibrace měří dosah jen do stran: ruce nahoru by tě narovnaly z předklonu na kole.
+const REF_SIDE_REACH = 1.3;
 const CALIB_REST_MS = 4000; // měření klidu (a chvění při šlapání)
 
 const $ = (id) => document.getElementById(id);
@@ -27,18 +30,11 @@ const clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${M
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const app = {
-  mode: null, engine: null, session: null, selfPre: null, selfPost: null, run: 0, lastRide: null,
+  mode: null, engine: null, session: null, selfPre: null, selfMid: null, selfPost: null, run: 0, lastRide: null,
   step: 'intro', visited: new Set(), armScale: 1,
 };
 if (REPLAY) window.app = app; // jen pro testování bez kamery
 
-// Nastavení jízdy (pamatuje se v prohlížeči).
-const RIDE_KEY = 'signaly.ride';
-function loadRideSettings() {
-  const def = { duration: RIDE.defaultDuration, tempo: 'slow', adapt: true };
-  try { return { ...def, ...JSON.parse(localStorage.getItem(RIDE_KEY) || '{}') }; } catch { return def; }
-}
-function saveRideSettings(s) { try { localStorage.setItem(RIDE_KEY, JSON.stringify(s)); } catch { /* nic */ } }
 
 // ---------- Životní cyklus obrazovek ----------
 let cleanups = [];
@@ -55,6 +51,7 @@ function go(step, arg) {
   voice.stop();
   app.step = step;
   app.visited.add(step);
+  app.visited.add(NAV_OF[step] ?? step);
   document.body.dataset.step = step;
   document.body.dataset.mode = app.mode || '';
   screen.className = `screen step-${step}`;
@@ -66,17 +63,18 @@ function go(step, arg) {
 
 // Trasa kroků vpravo nahoře. Prošlé kroky jsou klikací (navigace zpět i dopředu).
 function canVisit(id) {
-  if (id === app.step || !app.visited.has(id)) return false;
+  if (id === (NAV_OF[app.step] ?? app.step) || !app.visited.has(id)) return false;
   if (id === 'summary') return !!app.lastRide;
   if (id === 'calib') return app.mode === 'camera';
   return true;
 }
 function renderSteps() {
-  const idx = STEPS.findIndex(([id]) => id === app.step);
+  const cur = NAV_OF[app.step] ?? app.step;
+  const idx = STEPS.findIndex(([id]) => id === cur);
   $('steps').innerHTML = routeSVG(
     STEPS.map(([id, label], i) => ({
       label,
-      state: id === app.step ? 'current' : app.visited.has(id) ? 'ok' : 'todo',
+      state: id === cur ? 'current' : app.visited.has(id) ? 'ok' : 'todo',
       mark: ' ',
       link: canVisit(id) ? id : null,
     })),
@@ -120,23 +118,6 @@ function bindScale(onSet) {
   return set;
 }
 
-// Skupina přepínačů (nastavení jízdy).
-function optionsHTML(name, label, options, value) {
-  return `<div class="opt"><p class="opt-label" id="opt-${name}">${label}</p>
-    <div class="opt-group" role="radiogroup" aria-labelledby="opt-${name}">
-      ${options.map(([v, text]) => `<button type="button" role="radio" data-opt="${name}" data-v="${v}" aria-checked="${String(v) === String(value)}" aria-pressed="${String(v) === String(value)}">${text}</button>`).join('')}
-    </div></div>`;
-}
-function bindOptions(onSet) {
-  screen.querySelectorAll('[data-opt]').forEach((b) => b.addEventListener('click', () => {
-    screen.querySelectorAll(`[data-opt="${b.dataset.opt}"]`).forEach((x) => {
-      const on = x === b;
-      x.setAttribute('aria-checked', on); x.setAttribute('aria-pressed', on);
-    });
-    onSet(b.dataset.opt, b.dataset.v);
-  }));
-}
-
 function countdown(n, label) {
   return new Promise((resolve) => {
     const el = document.createElement('div');
@@ -170,7 +151,7 @@ function ensureSession() {
   if (!app.session) {
     app.session = storage.newSession({ mode: app.mode, timeLimitMs: null, selfPre: app.selfPre, replay: REPLAY });
   } else {
-    storage.updateSession(app.session, { mode: app.mode, selfPre: app.selfPre });
+    storage.updateSession(app.session, { mode: app.mode });
   }
 }
 
@@ -208,15 +189,13 @@ SCREENS.intro = () => {
   hud.innerHTML = '';
   screen.innerHTML = `
     <div class="intro">
-      <figure class="intro-photo"><img src="Media/Uvodni_fotka_1.jpeg" alt="Skupina cyklistů v mlze, jezdci ukazují signály rukou."></figure>
+      <figure class="intro-photo"><img src="Media/Uvodni_fotka_2.jpeg" alt="Cyklisté jedou ve skupině a ukazují si signály rukou."></figure>
       <div class="intro-text">
-        <h1>Signály ve skupině</h1>
-        <p class="sub">Bezpečná jízda (nejen) na silničním kole</p>
+        <p class="eyebrow">Signály pro jízdu v balíku</p>
+        <h1>Bezpečná jízda nejen na silničním kole</h1>
         <p class="lead">Naučíš se a procvičíš si signály, které cyklisté používají při jízdě ve skupině. Při tréninku signálů lze sedět na židli nebo využít cyklistický trenažér. Aplikace ti na základě pohybů rukou ihned poskytne zpětnou vazbu, zda byl signál správný.</p>
         <h2>Co se naučíš</h2>
         <ol class="goals">${GOALS.map((g) => `<li><b>${g.name}</b> ${g.text}</li>`).join('')}</ol>
-        <h2 id="self-pre-h">Jak jistě znáš signály ve skupině?</h2>
-        ${scaleHTML('self-pre-h', app.selfPre)}
         <div class="start">
           <button type="button" class="primary" id="go-cam">Spustit s kamerou a ovládat pohyby</button>
           <p class="note">Video zpracovává jen tvůj prohlížeč. Nic se nenahrává ani neodesílá.</p>
@@ -224,31 +203,66 @@ SCREENS.intro = () => {
         </div>
       </div>
     </div>`;
-  const setSelf = bindScale((v) => { app.selfPre = v; if (app.session) storage.updateSession(app.session, { selfPre: v }); });
-  keyHandler = (e) => { if (/^[1-5]$/.test(e.key)) setSelf(Number(e.key)); };
-  $('go-cam').addEventListener('click', () => { app.mode = 'camera'; ensureSession(); go('calib'); });
-  $('go-kb').addEventListener('click', () => { app.mode = 'keyboard'; ensureSession(); go('library'); });
+  $('go-cam').addEventListener('click', () => { app.mode = 'camera'; ensureSession(); go('self1'); });
+  $('go-kb').addEventListener('click', () => { app.mode = 'keyboard'; ensureSession(); go('self1'); });
 };
 
-// 2) Kalibrace (asi 12 s): záběr → odpočet → klid i se šlapáním (4 s) → protažení oběma rukama.
+// Měření jistoty (1 = vůbec, 5 = úplně jistě). Pokračovat jde až po výběru.
+function confidenceHTML(id, question, value, hint = '') {
+  return `<h1 class="conf-q" id="${id}">${question}</h1>
+    ${hint ? `<p class="muted">${hint}</p>` : ''}
+    ${scaleHTML(id, value)}`;
+}
+function bindConfidence(onSet, nextBtn) {
+  const set = bindScale((v) => { onSet(v); nextBtn.disabled = false; nextBtn.classList.add('primary'); });
+  return (e) => {
+    if (/^[1-5]$/.test(e.key)) { set(Number(e.key)); return true; }
+    // preventDefault: jinak by tentýž Enter „klikl“ i na tlačítko, které dostane fokus na další obrazovce.
+    if (e.key === 'Enter' && !nextBtn.disabled && (document.activeElement?.tagName !== 'BUTTON' || document.activeElement.closest('.scale'))) { e.preventDefault(); nextBtn.click(); return true; }
+    return false;
+  };
+}
+
+// 1b) První měření: jak jistě znáš signály před lekcí (v obou režimech)
+SCREENS.self1 = () => {
+  hud.innerHTML = '';
+  screen.innerHTML = `
+    <div class="intro">
+      <figure class="intro-photo"><img src="Media/mereni_1.jpeg" alt="Cyklisté při jízdě ve skupině."></figure>
+      <div class="intro-text conf">
+        <p class="eyebrow">Měření 1 ze 3 · na začátku</p>
+        ${confidenceHTML('self1-q', 'Jak jsi si jistý signály při skupinové jízdě?', app.selfPre, 'Stejnou otázku dostaneš po nácviku a po jízdě, ve shrnutí uvidíš, jak se tvoje jistota změnila.')}
+        <div class="actions">
+          <button type="button" id="next" ${app.selfPre ? 'class="primary"' : 'disabled'}>Pokračovat <kbd>Enter</kbd></button>
+        </div>
+      </div>
+    </div>`;
+  const kh = bindConfidence((v) => { app.selfPre = v; storage.updateSession(app.session, { selfPre: v }); }, $('next'));
+  keyHandler = kh;
+  $('next').addEventListener('click', () => go(app.mode === 'camera' ? 'calib' : 'library'));
+};
+
+// 2) Kalibrace (asi 10 s): záběr → odpočet → klid i se šlapáním (4 s) → obě ruce do stran (v předklonu).
 //    Délka paží se uloží v prohlížeči; příště stačí změřit jen klid (asi 7 s).
 const CALIB_KEY = 'signaly.calib';
-function loadCalib() { try { return JSON.parse(localStorage.getItem(CALIB_KEY) || 'null'); } catch { return null; } }
+function loadCalib() {
+  try { const c = JSON.parse(localStorage.getItem(CALIB_KEY) || 'null'); return c?.v === 2 ? c : null; } catch { return null; } // v1 měřila ruce nahoru
+}
 function saveCalib(c) { try { localStorage.setItem(CALIB_KEY, JSON.stringify(c)); } catch { /* nic */ } }
 
 SCREENS.calib = async () => {
   const saved = loadCalib();
-  setHud('Kalibrace', saved ? 'Rychlá, asi 7 sekund' : 'Asi 12 sekund');
+  setHud('Kalibrace', saved ? 'Rychlá, asi 7 sekund' : 'Asi 10 sekund');
   screen.innerHTML = `
     <div class="calib">
       <ol class="calib-steps" id="csteps" aria-label="Kroky kalibrace">
-        <li data-s="frame">Záběr</li><li data-s="rest">Klid</li><li data-s="stretch">${saved ? 'Paže uložené' : 'Protažení'}</li>
+        <li data-s="frame">Záběr</li><li data-s="rest">Klid</li><li data-s="stretch">${saved ? 'Paže uložené' : 'Ruce do stran'}</li>
       </ol>
       <p class="big-instr" id="instr">Posaď se do záběru</p>
       <p class="check" id="check" aria-live="polite">Spouštím kameru…</p>
       <div class="calib-progress" id="cprog" hidden aria-hidden="true"><span></span></div>
       <ul class="stretch-checks" id="schecks" hidden>
-        <li data-k="upL">Levá nahoře</li><li data-k="upR">Pravá nahoře</li><li data-k="outL">Levá do strany</li><li data-k="outR">Pravá do strany</li>
+        <li data-k="outL">Levá do strany</li><li data-k="outR">Pravá do strany</li>
       </ul>
       <p class="hint" id="hint">Kamera musí vidět hlavu, ramena a ruce. Sedět můžeš na židli nebo na trenažéru. Jakmile tě uvidím, kalibrace začne sama odpočtem.${saved ? ' Délku paží mám z minula, změřím jen klid.' : ''}</p>
       <ul class="calib-notes" id="notes"></ul>
@@ -329,7 +343,7 @@ SCREENS.calib = async () => {
     $('schecks').hidden = true;
     setStep('frame', 'ok'); setStep('rest', 'cur'); setStep('stretch', '');
     instr.textContent = 'Ruce do klidové polohy';
-    hint.textContent = 'Ruce před sebe do klidové polohy. Na trenažéru klidně šlapej, jako když jedeš.';
+    hint.textContent = 'Seď jako na kole: ruce na řídítkách nebo před sebou. Na trenažéru klidně šlapej, jako když jedeš.';
     speak('Ruce do klidové polohy.');
     await countdown(3, 'Ruce do klidu');
     if (app.step !== 'calib') return;
@@ -363,64 +377,52 @@ SCREENS.calib = async () => {
     }
   }
 
-  // ---- 3) Protažení: obě ruce nahoru, pak do stran, pak zpět (délka paží, záběr) ----
+  // ---- 3) Dosah do stran: obě ruce do stran a zpět, v předklonu jako na kole ----
+  // Nahoru se neměří: narovnal by ses z předklonu. Nevadí ani, když zápěstí vyjede ze záběru.
   let st = null;
   function startStretch() {
     stage = 'stretch';
     setStep('stretch', 'cur');
-    st = { phase: 'up', t0: performance.now(), up: { L: -9, R: -9 }, out: { L: -9, R: -9 }, outOfFrame: false };
+    st = { phase: 'out', t0: performance.now(), out: { L: -9, R: -9 } };
     $('schecks').hidden = false;
     screen.querySelectorAll('#schecks li').forEach((li) => { li.className = ''; });
-    stretchPhase('up');
+    stretchPhase('out');
   }
   function stretchPhase(p) {
     st.phase = p;
     st.t0 = performance.now();
     const T = {
-      up: ['Obě ruce nahoru', 'Natáhni obě ruce nad hlavu, co nejvýš.'],
-      out: ['Obě ruce do stran', 'Teď je natáhni do stran, jako když se protahuješ.'],
-      down: ['Ruce zpět do klidu', 'Hotovo, ruce zpátky před sebe.'],
+      out: ['Obě ruce do stran', 'Zůstaň v předklonu jako na kole a natáhni obě ruce do stran, jako při signálu zpomalení.'],
+      down: ['Ruce zpět do klidu', 'Hotovo, ruce zpátky na řídítka.'],
     }[p];
     instr.textContent = T[0];
     hint.textContent = T[1];
     check.textContent = '';
     speak(T[0]);
   }
-  listen('frame', ({ f, lm }) => {
+  listen('frame', ({ f }) => {
     if (stage !== 'stretch' || !st || !f) return;
-    for (const s of ['L', 'R']) {
-      st.up[s] = Math.max(st.up[s], f[s].up);
-      st.out[s] = Math.max(st.out[s], f[s].out);
-    }
-    // Ruka mimo záběr (sedí blízko kamery): zápěstí mimo obraz nebo neviditelné.
-    if (lm && st.phase !== 'down') {
-      for (const i of [15, 16]) {
-        const p = lm[i], v = p.visibility ?? 1;
-        if (v < 0.35 || p.y < -0.02 || p.x < -0.02 || p.x > 1.02) st.outOfFrame = true;
-      }
-    }
+    for (const s of ['L', 'R']) st.out[s] = Math.max(st.out[s], f[s].out);
     const mark = (k, ok) => { const li = screen.querySelector(`#schecks [data-k="${k}"]`); if (li && ok) li.className = 'ok'; };
-    mark('upL', st.up.L > 0.6); mark('upR', st.up.R > 0.6);
     mark('outL', st.out.L > 0.9); mark('outR', st.out.R > 0.9);
     const el = performance.now() - st.t0;
-    if (st.phase === 'up' && ((st.up.L > 0.6 && st.up.R > 0.6 && el > 600) || el > 5000)) stretchPhase('out');
-    else if (st.phase === 'out' && ((st.out.L > 0.9 && st.out.R > 0.9 && el > 600) || el > 5000)) stretchPhase('down');
-    else if (st.phase === 'down' && ((f.L.up < -0.5 && f.R.up < -0.5) || el > 3000)) endStretch();
+    if (st.phase === 'out' && ((st.out.L > 0.9 && st.out.R > 0.9 && el > 800) || el > 6000)) stretchPhase('down');
+    else if (st.phase === 'down' && ((f.L.out < 0.6 && f.R.out < 0.6 && el > 400) || el > 2500)) endStretch();
   });
   function endStretch() {
-    // Délka paže = větší z dosahu nahoru a do strany (v šířkách ramen); bere se průměr změřených paží.
-    const arm = (s) => { const v = Math.max(st.up[s], st.out[s]); return v > 0.6 ? v : null; };
+    // Dosah do strany (v šířkách ramen); bere se průměr změřených paží.
+    const arm = (s) => (st.out[s] > 0.6 ? st.out[s] : null);
     const lens = [arm('L'), arm('R')].filter((x) => x != null);
-    const scale = lens.length ? lens.reduce((a, b) => a + b, 0) / lens.length / REF_ARM_LEN : 1;
+    const scale = lens.length ? lens.reduce((a, b) => a + b, 0) / lens.length / REF_SIDE_REACH : 1;
     app.armScale = app.engine.classifier.setScale(scale);
-    if (lens.length) saveCalib({ scale: app.armScale, armL: arm('L'), armR: arm('R'), savedAt: new Date().toISOString() });
+    if (lens.length) saveCalib({ v: 2, scale: app.armScale, reachL: arm('L'), reachR: arm('R'), savedAt: new Date().toISOString() });
     setStep('stretch', lens.length ? 'ok' : 'bad');
     $('schecks').hidden = true;
-    finishCalib({ measured: lens.length, outOfFrame: st.outOfFrame });
+    finishCalib({ measured: lens.length });
     st = null;
   }
 
-  function finishCalib({ measured = null, outOfFrame = false } = {}) {
+  function finishCalib({ measured = null } = {}) {
     stage = 'done';
     const n = app.engine.classifier.noise;
     const adapted = n && Object.entries(n.thresholds).some(([k, v]) => v > DEFAULT_CONFIG[k] + 1e-9);
@@ -429,10 +431,9 @@ SCREENS.calib = async () => {
     const li = [];
     li.push(`<li class="ok">✓ Klidová poloha${adapted ? ', přizpůsobeno pohybu při šlapání' : ''}.</li>`);
     if (n?.capped) li.push('<li class="err">✗ Při šlapání se hodně hýbeš rukama. Zkus je víc opřít, jinak může přijít falešný začátek gesta.</li>');
-    if (measured === 0) li.push('<li class="err">✗ Ruce jsem nahoře ani do stran neviděl, délka paží zůstává výchozí. Zkus to znovu klávesou C.</li>');
-    else if (measured != null) li.push(`<li class="ok">✓ Délka paží uložena${Math.abs(app.armScale - 1) > 0.05 ? `, rozpoznávání přizpůsobeno (${Math.round(app.armScale * 100)} %)` : ''}.</li>`);
-    else li.push(`<li class="ok">✓ Délka paží z minula${Math.abs(app.armScale - 1) > 0.05 ? ` (${Math.round(app.armScale * 100)} %)` : ''}.</li>`);
-    if (outOfFrame) li.push('<li class="err">✗ Ruce ti při natažení vyjely ze záběru. Posaď se kousek dál od kamery nebo ji skloň.</li>');
+    if (measured === 0) li.push('<li class="err">✗ Ruce do stran jsem neviděl, dosah zůstává výchozí. Zkus to znovu klávesou C.</li>');
+    else if (measured != null) li.push(`<li class="ok">✓ Dosah paží uložen${Math.abs(app.armScale - 1) > 0.05 ? `, rozpoznávání přizpůsobeno (${Math.round(app.armScale * 100)} %)` : ''}.</li>`);
+    else li.push(`<li class="ok">✓ Dosah paží z minula${Math.abs(app.armScale - 1) > 0.05 ? ` (${Math.round(app.armScale * 100)} %)` : ''}.</li>`);
     notes.innerHTML = li.join('');
     hint.textContent = saved || measured ? 'Celou kalibraci zopakuješ klávesou C.' : 'Kalibraci zopakuješ klávesou C.';
     speak('Hotovo. Pokračuj na knihovnu signálů.');
@@ -446,28 +447,70 @@ SCREENS.calib = async () => {
   };
 };
 
-// 3) Knihovna signálů (Poznat)
+// 3) Knihovna signálů (Poznat): dlaždice s fotkou, klik na fotku ji zvětší
+const ZOOM_ICON = '<svg class="zoom-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="7" y1="10" x2="13" y2="10"/><line x1="10" y1="7" x2="10" y2="13"/></svg>';
 SCREENS.library = () => {
   const kb = app.mode !== 'camera';
   setHud('Knihovna signálů', 'Poznat · ukázka', [['Signálů', '6']]);
   screen.innerHTML = `
-    <p class="lead">Prohlédni si všech šest signálů.</p>
+    <p class="lead">Prohlédni si všech šest signálů. Kliknutím na fotku ji zvětšíš.</p>
     <div class="cards">
-      ${SIGNALS.map((s) => `
+      ${SIGNALS.map((s, i) => `
         <article class="card" id="card-${s.id}" aria-labelledby="h-${s.id}">
-          <h3 id="h-${s.id}">${kb ? `<kbd title="Klávesa">${s.key}</kbd> ` : ''}${s.name}</h3>
-          <div class="visuals">
-            <img src="${encodeURI(s.img)}" alt="Ilustrace signálu ${s.name}">
-            <span class="figwrap">${figureSVG(s.id, `Animace pohybu: ${s.name}`)}</span>
+          <button type="button" class="zoom" data-zoom="${i}" aria-label="Zvětšit signál ${s.name}">
+            <img src="${encodeURI(s.img)}" alt="">${ZOOM_ICON}
+          </button>
+          <div class="card-body">
+            <div class="card-head">
+              <h3 id="h-${s.id}">${kb ? `<kbd title="Klávesa">${s.key}</kbd> ` : ''}${s.name}</h3>
+              <span class="figwrap">${figureSVG(s.id, `Animace pohybu: ${s.name}`)}</span>
+            </div>
+            <p class="sit"><b>Kdy:</b> ${s.situation}</p>
+            <p><b>Jak:</b> ${s.movement}</p>
           </div>
-          <p class="sit"><b>Kdy:</b> ${s.situation}</p>
-          <p><b>Jak:</b> ${s.movement}</p>
         </article>`).join('')}
     </div>
     <div class="actions">
       <button type="button" class="primary" id="to-practice">Na nácvik <kbd>Enter</kbd></button>
       <button type="button" id="to-ride">Rovnou do jízdy</button>
-    </div>`;
+    </div>
+    <dialog class="lightbox" id="lightbox" aria-labelledby="lb-title"></dialog>`;
+  const dlg = $('lightbox');
+  let cur = 0;
+  const show = (i) => {
+    cur = (i + SIGNALS.length) % SIGNALS.length;
+    const s = SIGNALS[cur];
+    dlg.innerHTML = `
+      <div class="lb-inner">
+        <img class="lb-photo" src="${encodeURI(s.img)}" alt="Ilustrace signálu ${s.name}">
+        <div class="lb-text">
+          <h2 id="lb-title">${kb ? `<kbd>${s.key}</kbd> ` : ''}${s.name}</h2>
+          <div class="lb-fig">${figureSVG(s.id, `Animace pohybu: ${s.name}`)}</div>
+          <p class="sit"><b>Kdy:</b> ${s.situation}</p>
+          <p><b>Jak:</b> ${s.movement}</p>
+          <div class="actions">
+            <button type="button" data-lb="-1" aria-label="Předchozí signál">← Předchozí</button>
+            <button type="button" data-lb="1" aria-label="Další signál">Další →</button>
+            <button type="button" class="primary" data-lb="close">Zavřít <kbd>Esc</kbd></button>
+          </div>
+        </div>
+      </div>`;
+    dlg.querySelectorAll('[data-lb]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.lb === 'close') dlg.close(); else show(cur + Number(b.dataset.lb));
+    }));
+    if (!dlg.open) dlg.showModal();
+    dlg.querySelector('.primary').focus();
+  };
+  // Klik mimo obsah (na ztmavené pozadí) zavře.
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener('close', () => screen.querySelector(`[data-zoom="${cur}"]`)?.focus());
+  screen.querySelectorAll('[data-zoom]').forEach((b) => b.addEventListener('click', () => show(Number(b.dataset.zoom))));
+  cleanups.push(() => { if (dlg.open) dlg.close(); });
+  keyHandler = (e) => {
+    if (!dlg.open) return;
+    if (e.key === 'ArrowRight') show(cur + 1);
+    if (e.key === 'ArrowLeft') show(cur - 1);
+  };
   $('to-practice').addEventListener('click', () => go('practice', SIGNALS.map((s) => s.id)));
   $('to-ride').addEventListener('click', () => go('ride'));
 };
@@ -589,38 +632,35 @@ function setChoicesEnabled(on) { screen.querySelectorAll('[data-sig]').forEach((
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 SCREENS.ride = () => {
-  const st = loadRideSettings();
   const cam = app.mode === 'camera' && app.engine?.calibrated;
-  setHud('Jízda', 'Nastavení');
+  const ask = app.selfMid == null; // druhé měření jen před první jízdou
+  setHud('Jízda', `${RIDE.durationMin} min · tempo se zrychluje`);
   screen.innerHTML = `
     <div class="ride-setup">
-      <p class="lead">Hned po startu na tebe začnou po silnici najíždět situace, jedna za druhou. Signál musíš ukázat dřív, než situace projede kolem. Tempo určuje, jak rychle jedou: pomalu projedou za 7 s, středně za 5 s, rychle za 3,2 s. Když odpovídáš správně, tempo se postupně zrychlí. Díru a překážku ukazuj rukou na té straně, kde jsou.</p>
-      ${optionsHTML('duration', 'Nejdelší jízda', RIDE.durations.map((m) => [m, `${m} min`]), st.duration)}
-      ${optionsHTML('tempo', 'Tempo na začátku', [['slow', 'Pomalu'], ['medium', 'Středně'], ['fast', 'Rychle']], st.tempo)}
-      ${optionsHTML('adapt', 'Zrychlovat, když se daří', [['true', 'Ano'], ['false', 'Ne']], String(st.adapt))}
-      ${cam ? '' : '<p class="note">Bez kamery vybíráš signál myší nebo klávesami 1–6. Hodnotí se jen Poznat a Zareagovat.</p>'}
+      <p class="lead">Hned po startu na tebe začnou po silnici najíždět situace, jedna za druhou. Signál musíš ukázat dřív, než situace projede kolem. Začínáš pomalu (7 s na signál). Když odpovídáš správně, tempo se postupně zrychlí, po chybách zase zpomalí. Díru a překážku ukazuj rukou na té straně, kde jsou. Jízda trvá ${RIDE.durationMin} minuty.</p>
+      ${cam ? '' : '<p class="note">Bez kamery vybíráš signál myší z obrázků gest nebo klávesami 1–6. Hodnotí se jen Poznat a Zareagovat.</p>'}
+      ${ask ? `<div class="conf mid">
+        <p class="eyebrow">Měření 2 ze 3 · po nácviku</p>
+        ${confidenceHTML('self2-q', 'Jak jistě se teď po nácviku cítíš v signálech?', app.selfMid)}
+      </div>` : ''}
       <div class="actions">
-        <button type="button" class="primary" id="go-ride">Vyjet <kbd>Enter</kbd></button>
+        <button type="button" id="go-ride" ${ask ? 'disabled' : 'class="primary"'}>Vyjet <kbd>Enter</kbd></button>
       </div>
     </div>`;
-  bindOptions((name, v) => {
-    if (name === 'duration') st.duration = Number(v);
-    if (name === 'tempo') st.tempo = v;
-    if (name === 'adapt') st.adapt = v === 'true';
-    saveRideSettings(st);
-  });
-  $('go-ride').addEventListener('click', () => { saveRideSettings(st); rideRun(st); });
+  const btn = $('go-ride');
+  if (ask) keyHandler = bindConfidence((v) => { app.selfMid = v; storage.updateSession(app.session, { selfMid: v }); }, btn);
+  btn.addEventListener('click', () => rideRun());
 };
 
-function rideRun(st) {
+function rideRun() {
   cleanups.forEach((f) => f());
   cleanups = [];
   app.run++;
   const cam = app.mode === 'camera' && app.engine?.calibrated;
   const levels = RIDE.levels;
-  let level = RIDE.startLevels[st.tempo] ?? 0;
+  let level = 0; // vždy začíná pomalu
   const maxLevel = levels.length - 1;
-  const durationMs = st.duration * 60000;
+  const durationMs = RIDE.durationMin * 60000; // pevně 4 min
   const results = [];
   let streakOk = 0, streakBad = 0;
   let bag = [];
@@ -636,7 +676,7 @@ function rideRun(st) {
     <div class="ride${cam ? '' : ' with-pics'}">
       <div class="ride-main">
       <div class="road" id="road" aria-hidden="true">
-        <div class="road-plane"><div class="edge l"></div><div class="lane"></div><div class="edge r"></div></div>
+        <div class="road-plane"><div class="edge l"></div><div class="lane"></div><div class="edge r"></div><div class="cross-mark" id="cross" hidden></div></div>
         <div class="sit-icon hidden" id="icon"></div>
       </div>
       <p class="sit-text" id="sit-text" aria-live="assertive"></p>
@@ -659,18 +699,19 @@ function rideRun(st) {
     const score = results.filter((r) => r.success).length;
     const rts = results.filter((r) => r.correct && r.reactionMs != null).map((r) => r.reactionMs);
     setHud('Jízda', cam ? 'Poznat · Zareagovat · Provést' : 'Poznat · Zareagovat (bez kamery)', [
-      ['Zbývá', clock(durationMs - elapsed())],
       ['Tempo', `${level + 1}/${levels.length}`],
       ['Skóre', `${score}/${results.length}`],
       ['Prům. reakce', rts.length ? fmt(rts.reduce((a, b) => a + b, 0) / rts.length) : '–'],
     ]);
+    // Odpočet do konce jízdy, velký vlevo nahoře.
+    hud.insertAdjacentHTML('beforeend', `<p class="ride-clock" role="timer" aria-label="Zbývá ${clock(durationMs - elapsed())}"><small>Zbývá</small>${clock(durationMs - elapsed())}</p>`);
   };
   hudUpdate();
   every(() => {
     hudUpdate();
-    // Čas vypršel: nech projet rozjetou situaci a skonči.
-    if (startT != null && elapsed() >= durationMs && (!cur || (cur.done && cur.passed))) finishRide();
-  }, 500);
+    // Čas vypršel: jízda končí přesně po 4 minutách (rozjetá situace se nezapočítá).
+    if (startT != null && elapsed() >= durationMs) finishRide();
+  }, 250);
 
   // Každý signál přijde aspoň jednou za šest situací, stejný signál ne dvakrát za sebou.
   function nextSituation() {
@@ -702,8 +743,6 @@ function rideRun(st) {
   function scheduleNext(ms) {
     later(async () => {
       if (ended) return;
-      const limit = levels[level].limit;
-      if (elapsed() + limit + 500 > durationMs) return; // další situace by se nevešla, jízda skončí sama
       await waitRest();
       if (app.step !== 'ride' || ended) return;
       appear();
@@ -715,8 +754,14 @@ function rideRun(st) {
   function appear() {
     const it = nextSituation();
     const limit = levels[level].limit;
-    const icon = $('icon'), bar = $('bar');
-    icon.innerHTML = ICONS[it.icon] || '';
+    const icon = $('icon'), bar = $('bar'), cross = $('cross');
+    // Rýha přes celou silnici: kreslí se přímo na plochu silnice (v perspektivě od kraje ke kraji).
+    const across = !!it.across;
+    icon.innerHTML = across ? '' : ICONS[it.icon] || '';
+    cross.hidden = !across;
+    cross.className = 'cross-mark';
+    cross.style.setProperty('--limit', `${limit}ms`);
+    if (across) { void cross.offsetWidth; cross.classList.add('run'); }
     icon.style.setProperty('--limit', `${limit}ms`);
     bar.style.setProperty('--limit', `${limit}ms`);
     icon.className = `sit-icon${it.side ? ` side-${it.side}` : ''}`;
@@ -743,6 +788,7 @@ function rideRun(st) {
   function passBy(mine) {
     mine.passed = true;
     $('icon').classList.add('hidden');
+    $('cross').hidden = true;
     $('bar').classList.remove('run');
     if (!mine.done && mine.onsetT == null) finish(null, 0, '', 'timeout');
     else if (mine.done) next();
@@ -798,15 +844,14 @@ function rideRun(st) {
     if (success) sounds.ok(); else sounds.bad();
     $('left').textContent = success ? '✓' : '✗';
     $('icon').classList.add(success ? 'answered-ok' : 'answered-bad');
+    $('cross').classList.add(success ? 'answered-ok' : 'answered-bad');
     showFlash(html, CFG.feedbackMs);
 
     // Tempo podle úspěšnosti
     if (success) { streakOk++; streakBad = 0; } else { streakBad++; streakOk = 0; }
-    if (st.adapt) {
-      if (streakOk >= RIDE.upAfter && level < maxLevel) { level++; streakOk = 0; later(() => showFlash('<span class="ok">Tempo +</span><small>Daří se, zrychlujeme</small>', 1400), CFG.feedbackMs); }
-      if (streakBad >= RIDE.downAfter && level > 0) { level--; streakBad = 0; later(() => showFlash('<span>Tempo −</span><small>Trochu zpomalíme</small>', 1400), CFG.feedbackMs); }
-      setRoadSpeed();
-    }
+    if (streakOk >= RIDE.upAfter && level < maxLevel) { level++; streakOk = 0; later(() => showFlash('<span class="ok">Tempo +</span><small>Daří se, zrychlujeme</small>', 1400), CFG.feedbackMs); }
+    if (streakBad >= RIDE.downAfter && level > 0) { level--; streakBad = 0; later(() => showFlash('<span>Tempo −</span><small>Trochu zpomalíme</small>', 1400), CFG.feedbackMs); }
+    setRoadSpeed();
     hudUpdate();
     if (cur.passed) next(); // výsledek přišel až po průjezdu (gesto z kamery)
   }
@@ -815,8 +860,8 @@ function rideRun(st) {
     if (ended) return;
     ended = true;
     app.replayHand = null;
-    app.lastRide = { results, run: app.run, cam, settings: { ...st }, durationMs: startT ? Math.min(elapsed(), durationMs) : 0, endLevel: level };
-    go('summary');
+    app.lastRide = { results, run: app.run, cam, durationMs: startT ? Math.min(elapsed(), durationMs) : 0, endLevel: level };
+    go('self3');
   }
 
   const start = () => {
@@ -828,6 +873,29 @@ function rideRun(st) {
 }
 
 // 6) Shrnutí (bez hlasového čtení)
+// Tempo pro graf progresu: úroveň (1–6) u každé situace, s popiskem začátku a konce.
+function tempoPoints(results) {
+  if (!results.length) return [{ v: 1, label: 'Start' }];
+  return results.map((r, i) => ({ v: r.level + 1, label: i === 0 ? 'Start' : i === results.length - 1 ? 'Konec' : '' }));
+}
+function maxLevelOf(results) { return results.length ? Math.max(...results.map((r) => r.level)) + 1 : 1; }
+
+// 5b) Třetí měření: hned po jízdě, ještě před výsledky
+SCREENS.self3 = () => {
+  if (!app.lastRide) { go('ride'); return; }
+  setHud('Jízda dokončena', 'Měření 3 ze 3');
+  screen.innerHTML = `
+    <div class="self3 conf">
+      <p class="eyebrow">Měření 3 ze 3 · po jízdě</p>
+      ${confidenceHTML('self3-q', 'Jak jsi si jistý signály při skupinové jízdě nyní?', null, 'Pak uvidíš výsledky jízdy a jak se tvoje jistota měnila od začátku.')}
+      <div class="actions">
+        <button type="button" id="next" disabled>Zobrazit výsledky <kbd>Enter</kbd></button>
+      </div>
+    </div>`;
+  keyHandler = bindConfidence((v) => { app.selfPost = v; storage.updateSession(app.session, { selfPost: v }); }, $('next'));
+  $('next').addEventListener('click', () => go('summary'));
+};
+
 SCREENS.summary = () => {
   const ride = app.lastRide;
   if (!ride) { go('ride'); return; }
@@ -874,9 +942,17 @@ SCREENS.summary = () => {
           }).join('')}</tbody>
         </table>
         <div>
-          <h2 id="self-post-h">Jak jistě teď znáš signály ve skupině?</h2>
-          ${app.selfPre ? `<p class="muted">Na začátku jsi zvolil ${app.selfPre}.</p>` : ''}
-          ${scaleHTML('self-post-h', app.selfPost)}
+          <h2>Tvůj progres</h2>
+          <div class="progress-grid">
+            <figure class="progress">
+              <figcaption>Jistota v signálech <span class="muted">(1–5)</span></figcaption>
+              ${progressSVG([{ v: app.selfPre, label: 'Začátek' }, { v: app.selfMid, label: 'Po nácviku' }, { v: app.selfPost, label: 'Po jízdě' }], { title: `Jistota: na začátku ${app.selfPre ?? '–'}, po nácviku ${app.selfMid ?? '–'}, po jízdě ${app.selfPost ?? '–'}` })}
+            </figure>
+            <figure class="progress">
+              <figcaption>Tempo jízdy <span class="muted">(nejvýš ${maxLevelOf(results)} z ${RIDE.levels.length})</span></figcaption>
+              ${progressSVG(tempoPoints(results), { maxY: RIDE.levels.length, step: true, showValues: false, title: `Tempo: začátek 1, nejvýš ${maxLevelOf(results)}, konec ${ride.endLevel + 1} z ${RIDE.levels.length}` })}
+            </figure>
+          </div>
           <div class="actions">
             <button type="button" class="primary" id="weak">Procvičit slabé signály</button>
             <button type="button" id="again">Jet znovu</button>
@@ -894,7 +970,6 @@ SCREENS.summary = () => {
       </details>` : ''}
       <p class="muted small">Uložených pokusů v tomto prohlížeči: ${storage.count()}.</p>
     </div>`;
-  const setSelf = bindScale((v) => { app.selfPost = v; storage.updateSession(app.session, { selfPost: v }); });
   $('weak').addEventListener('click', () => go('practice', weak));
   $('again').addEventListener('click', () => go('ride'));
   $('csv').addEventListener('click', () => storage.downloadCSV());
@@ -929,7 +1004,6 @@ SCREENS.summary = () => {
     });
   }
   keyHandler = (e) => {
-    if (/^[1-5]$/.test(e.key)) setSelf(Number(e.key));
     if (e.key.toLowerCase() === 'e') storage.downloadCSV();
   };
 };

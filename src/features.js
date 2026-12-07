@@ -39,8 +39,8 @@ export function frameFeatures(lmRaw, wlmRaw, W = 1280, H = 720) {
     const k = IDX[s];
     const sh = lm(k.sh), wr = lm(k.wr), hip = lm(k.hip), el = lm(k.el);
     const sign = s === 'L' ? 1 : -1; // levá ruka člověka je v nezrcadleném obraze vpravo (větší x)
-    const out = (sign * (wr.x - sh.x) * W) / sw;
-    const up = ((sh.y - wr.y) * H) / sw;
+    let out = (sign * (wr.x - sh.x) * W) / sw;
+    let up = ((sh.y - wr.y) * H) / sw;
     const hipUp = ((hip.y - wr.y) * H) / sw;
     // Loket: vodorovně od ramene (do strany = kladné) a výška pod ramenem.
     const elOut = (sign * (el.x - sh.x) * W) / sw;
@@ -52,7 +52,16 @@ export function frameFeatures(lmRaw, wlmRaw, W = 1280, H = 720) {
       elbow = angle3(wl(k.sh), wl(k.el), wl(k.wr));
       elW = (sign * (wl(k.el).x - wl(k.sh).x)) / wsw; // loket do strany ve 3D (méně závislé na natočení)
     }
-    return { out, up, hipUp, vis: wr.v, back, elbow, elOut, elUp, elW, elVis: el.v, x: (wr.x * W) / sw, y: (wr.y * H) / sw };
+    // Zápěstí mimo záběr nahoře (notebook blízko, ruka zdvižená u zastavení): odhad z lokte.
+    // Natažená paže má zápěstí zhruba 2,5× výš nad ramenem než loket. Ruka, která odešla z obrazu
+    // nahoru, se pak nepočítá jako „zmizela“ (to je znak překážky, kdy ruka jde za tělo dolů).
+    let vis = wr.v;
+    const wristLost = wr.v < 0.5 || wr.y < 0;
+    if (wristLost && (up > 0.2 || elUp > 0.15)) {
+      if (elUp > 0.15 && el.v >= 0.5) { up = Math.max(up, elUp * 2.5); out = Math.max(out, elOut); }
+      vis = 1;
+    }
+    return { out, up, hipUp, vis, back, elbow, elOut, elUp, elW, elVis: el.v, x: (wr.x * W) / sw, y: (wr.y * H) / sw };
   };
 
   const minVis = Math.min(shL.v, shR.v);

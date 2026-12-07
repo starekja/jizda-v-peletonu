@@ -37,3 +37,34 @@ export function reactionChartSVG(items, { width = 1200, height = 200, title = 'R
     ${marks}
   </svg>`;
 }
+
+/**
+ * Malý graf průběhu: hodnoty v pořadí (zleva doprava) na pevné ose minY–maxY.
+ * Jistota: 3 body (začátek, po nácviku, po jízdě), stupnice 1–5.
+ * Tempo: úroveň u každé situace v jízdě, schodovitá čára, stupnice 1–6.
+ * @param values [{ v: number|null, label?: string }]
+ */
+export function progressSVG(values, { minY = 1, maxY = 5, width = 420, height = 150, step = false, title = '', showValues = true } = {}) {
+  const m = { l: 34, r: 18, t: 20, b: 26 };
+  const w = width - m.l - m.r, h = height - m.t - m.b;
+  const n = values.length;
+  const x = (i) => m.l + (n === 1 ? w / 2 : (w * i) / (n - 1));
+  const y = (v) => m.t + h - ((v - minY) / (maxY - minY)) * h;
+  let grid = '';
+  for (let v = minY; v <= maxY; v++) {
+    grid += `<line class="grid" x1="${m.l}" x2="${width - m.r}" y1="${y(v)}" y2="${y(v)}"/><text class="tick" x="${m.l - 10}" y="${y(v) + 5}" text-anchor="end">${v}</text>`;
+  }
+  const pts = values.map((p, i) => (p.v == null ? null : [Math.round(x(i)), Math.round(y(p.v))])).filter(Boolean);
+  let path = '';
+  if (step) path = pts.map(([px, py], i) => (i ? `H${px} V${py}` : `M${px},${py}`)).join(' ');
+  else path = pts.length > 1 ? catmullRom(pts) : '';
+  const labels = values.map((p, i) => (p.label ? `<text class="tick" x="${x(i)}" y="${height - 6}" text-anchor="${i === 0 && n > 3 ? 'start' : i === n - 1 && n > 3 ? 'end' : 'middle'}">${p.label}</text>` : '')).join('');
+  const marks = showValues ? values.map((p, i) => (p.v == null
+    ? `<text class="tick" x="${x(i)}" y="${m.t + h / 2}" text-anchor="middle">–</text>`
+    : `<g class="pt pt-ok" transform="translate(${Math.round(x(i))} ${Math.round(y(p.v))})"><circle r="8"/><line x1="-12" y1="0" x2="12" y2="0"/><line x1="0" y1="-12" x2="0" y2="12"/></g><text class="pval" x="${x(i)}" y="${y(p.v) - 14}" text-anchor="middle">${p.v}</text>`)).join('') : '';
+  return `<svg class="pchart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${title}">
+    ${grid}${labels}
+    <path class="route-line" d="${path}"/>
+    ${marks}
+  </svg>`;
+}

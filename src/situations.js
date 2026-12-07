@@ -13,12 +13,10 @@ export const LESSON = {
 // Tempo = jak rychle situace jedou: doba průjezdu od horizontu k tobě (= čas na signál)
 // a tím i jak často přijíždějí. Mění se podle úspěšnosti (lze vypnout v nastavení jízdy).
 export const RIDE = {
-  durations: [3, 5, 10],         // nabídka délky jízdy v minutách
-  defaultDuration: 10,           // nejdelší jízda
+  durationMin: 4,                // délka jízdy (min), pak měření jistoty a shrnutí
   nextMs: 400,                   // mezera mezi dvěma situacemi (jedna projede, přijede další)
   upAfter: 3,                    // po kolika správných v řadě přidat
   downAfter: 2,                  // po kolika chybách v řadě ubrat
-  startLevels: { slow: 0, medium: 2, fast: 4 },
   // limit = doba průjezdu situace = čas na začátek gesta (ms), road = doba jednoho pruhu silnice (s, menší = rychlejší)
   levels: [
     { limit: 7000, road: 1.5 },
@@ -132,7 +130,7 @@ export const SITUATIONS = [
   { id: 'broken', signal: 'hole', text: 'Rozbitý asfalt', icon: 'broken', sided: true },
   { id: 'rail-crossing', signal: 'rails', text: 'Železniční přejezd', icon: 'railCross' },
   { id: 'tram-tracks', signal: 'rails', text: 'Tramvajové koleje', icon: 'tram' },
-  { id: 'groove', signal: 'rails', text: 'Frézovaná rýha v asfaltu', icon: 'groove' },
+  { id: 'groove', signal: 'rails', text: 'Frézovaná rýha v asfaltu', icon: 'groove', across: true },
   { id: 'climb', signal: 'standing', text: 'Začíná stoupání', icon: 'climb' },
   { id: 'stand-up', signal: 'standing', text: 'Vstáváš ze sedla', icon: 'standUp' },
   { id: 'parked-car', signal: 'obstacle', text: 'Zaparkované auto', icon: 'parked', sided: true },

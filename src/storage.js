@@ -22,7 +22,7 @@ export const storage = {
   newSession(meta) {
     const db = load();
     const id = `s${Date.now().toString(36)}`;
-    db.sessions[id] = { id, startedAt: new Date().toISOString(), selfPre: null, selfPost: null, ...meta };
+    db.sessions[id] = { id, startedAt: new Date().toISOString(), selfPre: null, selfMid: null, selfPost: null, ...meta };
     save();
     return id;
   },
@@ -47,7 +47,7 @@ export const storage = {
   toCSV() {
     const db = load();
     const cols = [
-      'session_id', 'session_start', 'mode', 'time_limit_ms', 'self_pre', 'self_post',
+      'session_id', 'session_start', 'mode', 'time_limit_ms', 'self_pre', 'self_mid', 'self_post',
       'phase', 'run', 'trial', 'attempt', 'timestamp', 'situation_id', 'situation',
       'expected', 'recognized', 'correct', 'in_time', 'confidence', 'reaction_ms', 'input', 'level', 'limit_ms', 'side', 'hand',
     ];
@@ -59,7 +59,7 @@ export const storage = {
     const rows = db.attempts.map((a) => {
       const s = db.sessions[a.sessionId] || {};
       return [
-        a.sessionId, s.startedAt, s.mode, s.timeLimitMs, s.selfPre, s.selfPost,
+        a.sessionId, s.startedAt, s.mode, s.timeLimitMs, s.selfPre, s.selfMid, s.selfPost,
         a.phase, a.run, a.trial, a.attempt, a.timestamp, a.situationId, a.situation,
         a.expected, a.recognized ?? 'none', a.correct ? 1 : 0, a.inTime == null ? '' : a.inTime ? 1 : 0,
         a.confidence == null ? '' : a.confidence, a.reactionMs == null ? '' : Math.round(a.reactionMs), a.input,
